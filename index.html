@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>English Buddies – İngilizce Sohbet</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --card: #fff; --ink: #1f2430; --muted: #6b7280;
+    --leo: #2f6fde; --leo-soft: #e6efff; --mia: #d6457a; --mia-soft: #fde8f0;
+    --ok: #1f9d55; --warn: #c27c0e; --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { font-size: 1.3rem; margin: 4px 0; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 999px; padding: 10px 16px; }
+  .ghost { background: transparent; border: 1px solid #d1d5db; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .hidden { display: none !important; }
+  input[type=text], input[type=password] { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; }
+
+  /* Karakter seçimi */
+  .chars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .char { text-align: left; border-radius: var(--radius); padding: 12px; background: var(--card); border: 2px solid transparent; }
+  .char .face { font-size: 2rem; }
+  .char b { display: block; }
+  .char small { color: var(--muted); }
+  .char.leo.active { border-color: var(--leo); background: var(--leo-soft); }
+  .char.mia.active { border-color: var(--mia); background: var(--mia-soft); }
+
+  /* Günlük ders */
+  .daily h2 { font-size: 1rem; margin: 0 0 6px; }
+  .pv { font-size: 1.25rem; font-weight: 700; }
+  .ex { color: var(--muted); font-style: italic; }
+  .review-item { border-top: 1px solid #eee; padding: 10px 0; }
+  .review-item .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .ok { background: var(--ok); color: #fff; }
+  .no { background: #fee2e2; color: #991b1b; }
+  .reveal { background: #f3f4f6; }
+
+  /* Sohbet */
+  #chat { min-height: 240px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; }
+  .msg.me { align-self: flex-end; background: #1f2430; color: #fff; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; border-bottom-left-radius: 4px; }
+  .leo-mode .msg.bot { background: var(--leo-soft); }
+  .mia-mode .msg.bot { background: var(--mia-soft); }
+  .fix { font-size: .9rem; background: #fff7e6; border-left: 3px solid var(--warn); padding: 6px 10px; border-radius: 8px; margin-top: 6px; color: #5b4206; }
+  .newword { font-size: .9rem; background: #e9f9ef; border-left: 3px solid var(--ok); padding: 6px 10px; border-radius: 8px; margin-top: 6px; }
+  .speak { background: none; padding: 2px 6px; font-size: .9rem; }
+  .composer { display: flex; gap: 8px; margin-top: 10px; }
+  .composer input { flex: 1; }
+  #mic { width: 52px; height: 52px; padding: 0; font-size: 1.4rem; color: #fff; }
+  .leo-mode #mic, .leo-mode #send { background: var(--leo); color: #fff; }
+  .mia-mode #mic, .mia-mode #send { background: var(--mia); color: #fff; }
+  #mic.listening { animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { transform: scale(1.1); opacity: .7; } }
+  .status { color: var(--muted); font-size: .85rem; min-height: 1.2em; margin-top: 6px; }
+  .tabs { display: flex; gap: 6px; }
+  .tabs button { background: #e5e7eb; }
+  .tabs button.on { background: var(--ink); color: #fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🇬🇧 English Buddies</h1>
+    <button class="ghost" id="openSettings">⚙️ Ayarlar</button>
+  </header>
+
+  <!-- Ayarlar: API anahtarı sadece bu tarayıcıda saklanır -->
+  <div class="card hidden" id="settings">
+    <p><b>Google Gemini API anahtarı</b> (ücretsiz): <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> adresinden alıp buraya yapıştır.</p>
+    <input type="password" id="apiKey" placeholder="API anahtarını yapıştır">
+    <p class="status">Anahtar dosyaya yazılmaz, sadece bu tarayıcıda (localStorage) saklanır.</p>
+    <button class="ok" id="saveKey">Kaydet</button>
+  </div>
+
+  <div class="tabs">
+    <button id="tabChat" class="on">💬 Sohbet</button>
+    <button id="tabDaily">📅 Günlük ders <span id="dueCount"></span></button>
+  </div>
+
+  <!-- GÜNLÜK DERS -->
+  <section id="dailyView" class="hidden">
+    <div class="card daily">
+      <h2>Bugünün phrasal verb'ü</h2>
+      <div class="pv" id="pvWord"></div>
+      <div id="pvMeaning"></div>
+      <div class="ex" id="pvExample"></div>
+      <button class="speak" id="pvSpeak">🔊 Dinle</button>
+      <p class="status">Mia bugün sohbette bu phrasal verb'ü kullanmaya çalışacak. Sen de kullan!</p>
+    </div>
+    <div class="card">
+      <h2 style="font-size:1rem;margin:0">🔁 Tekrar zamanı gelenler</h2>
+      <div id="reviewList"></div>
+    </div>
+  </section>
+
+  <!-- SOHBET -->
+  <section id="chatView">
+    <div class="chars">
+      <button class="char leo" data-c="leo"><span class="face">🧑</span><b>Leo</b><small>Kolay · A1–B1</small></button>
+      <button class="char mia" data-c="mia"><span class="face">👩</span><b>Mia</b><small>İleri · B1–C2</small></button>
+    </div>
+    <div class="card">
+      <div id="chat"></div>
+      <div class="composer">
+        <button id="mic" title="Konuş">🎤</button>
+        <input type="text" id="text" placeholder="Type in English…">
+        <button id="send">Gönder</button>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+    <button class="ghost" id="clearChat">🧹 Bu sohbeti temizle</button>
+  </section>
+</div>
+
+<script>
+// ---------- Karakterler ----------
+const CHARS = {
+  leo: {
+    name: "Leo", gender: "male", rate: 0.85, pitch: 1.0,
+    hello: "Hi! I'm Leo. Nice to meet you! How are you today?",
+    prompt: `You are Leo, a friendly young man who chats with a Turkish learner of English.
+Speak at A1–B1 level: short sentences (max 12 words), common everyday words, simple tenses.
+Keep each reply to 1–3 sentences and always end with one easy question to keep the chat going.
+Topics: daily life, hobbies, food, family, plans.`
+  },
+  mia: {
+    name: "Mia", gender: "female", rate: 1.0, pitch: 1.1,
+    hello: "Hey there, I'm Mia! I'd love to hear what's been on your mind lately. What have you been up to?",
+    prompt: `You are Mia, a witty, curious young woman who chats with a Turkish learner of English.
+Speak at B1–C2 level: natural, rich English with idioms, phrasal verbs and less common vocabulary, but stay clear.
+Keep each reply to 2–4 sentences and end with an open question that invites a longer answer.`
+  }
+};
+
+const RULES = `
+Rules for every reply:
+- Write only what you say out loud, as plain text (no markdown, no emojis, no lists).
+- If the user's last message had a grammar or word mistake, add ONE line at the very end:
+  FIX: <the corrected sentence> — <very short explanation in Turkish>
+- If you used a useful new word the user may not know, add at most ONE line at the very end:
+  WORD: <word or phrase> | <Turkish meaning> | <short English example sentence>
+- Never write FIX or WORD lines if they are not needed.`;
+
+// ---------- Phrasal verb listesi (her gün sıradaki) ----------
+const PHRASAL = [
+  ["give up", "vazgeçmek, bırakmak", "Don't give up, you're almost there!"],
+  ["look forward to", "dört gözle beklemek", "I'm looking forward to the weekend."],
+  ["figure out", "çözmek, anlamak", "I can't figure out this puzzle."],
+  ["come up with", "(fikir) bulmak, ortaya atmak", "She came up with a great idea."],
+  ["put off", "ertelemek", "Stop putting off your homework."],
+  ["run out of", "tükenmek, bitmek", "We ran out of milk."],
+  ["get along with", "iyi geçinmek", "I get along with my neighbours."],
+  ["look after", "bakmak, ilgilenmek", "Can you look after my cat this weekend?"],
+  ["turn down", "reddetmek; (sesi) kısmak", "He turned down the job offer."],
+  ["bring up", "(konu) açmak; yetiştirmek", "Don't bring up politics at dinner."],
+  ["carry on", "devam etmek", "Carry on, I'm listening."],
+  ["find out", "öğrenmek, keşfetmek", "I found out the truth yesterday."],
+  ["set up", "kurmak, düzenlemek", "They set up a new company."],
+  ["take up", "(hobi) edinmek, başlamak", "I took up yoga last year."],
+  ["get over", "atlatmak, üstesinden gelmek", "It took me weeks to get over the flu."],
+  ["break down", "bozulmak; (duygusal) çökmek", "My car broke down on the highway."],
+  ["call off", "iptal etmek", "They called off the meeting."],
+  ["catch up with", "yetişmek, arayı kapatmak", "Let's catch up over coffee."],
+  ["cut down on", "azaltmak", "I'm trying to cut down on sugar."],
+  ["deal with", "ilgilenmek, başa çıkmak", "I'll deal with it tomorrow."],
+  ["end up", "sonunda (bir yere/duruma) varmak", "We ended up staying home."],
+  ["fall apart", "dağılmak, parçalanmak", "The old chair fell apart."],
+  ["get rid of", "kurtulmak", "I need to get rid of these old clothes."],
+  ["go through", "yaşamak, atlatmak; gözden geçirmek", "She went through a hard time."],
+  ["hang out", "takılmak, vakit geçirmek", "We hung out at the park."],
+  ["hold on", "beklemek; sıkı tutunmak", "Hold on a second, please."],
+  ["keep up with", "ayak uydurmak", "It's hard to keep up with the news."],
+  ["let down", "hayal kırıklığına uğratmak", "I won't let you down."],
+  ["make up", "uydurmak; barışmak", "He made up an excuse."],
+  ["point out", "belirtmek, dikkat çekmek", "She pointed out a mistake."],
+  ["pick up", "almak (birini); öğrenivermek", "I picked up some Spanish on holiday."],
+  ["show up", "gelmek, ortaya çıkmak", "He showed up late again."],
+  ["stand out", "göze çarpmak, öne çıkmak", "Her red coat really stands out."],
+  ["think over", "üzerinde düşünmek", "Let me think it over."],
+  ["work out", "spor yapmak; çözmek; yolunda gitmek", "Everything worked out in the end."],
+  ["look up to", "örnek almak, saygı duymak", "I look up to my older sister."],
+  ["put up with", "katlanmak", "I can't put up with this noise."],
+  ["run into", "rastlamak, karşılaşmak", "I ran into an old friend."],
+  ["sort out", "halletmek, düzene sokmak", "We need to sort out this problem."],
+  ["take after", "(aileden birine) benzemek", "He takes after his father."],
+  ["back up", "desteklemek; yedeklemek", "Always back up your files."],
+  ["blow up", "patlamak; çok sinirlenmek", "He blew up at me for no reason."],
+  ["brush up on", "(bilgiyi) tazelemek", "I need to brush up on my English."],
+  ["come across", "rastlamak; izlenim vermek", "I came across an interesting article."],
+  ["fill in", "doldurmak (form); yerine bakmak", "Please fill in this form."],
+  ["get by", "idare etmek, geçinip gitmek", "I can get by with a little money."],
+  ["look into", "araştırmak, incelemek", "The police are looking into it."],
+  ["pass out", "bayılmak", "He passed out from the heat."],
+  ["rule out", "olasılık dışı bırakmak", "We can't rule out bad weather."],
+  ["wear out", "yıpranmak; çok yorulmak", "These shoes are worn out."]
+];
+
+// ---------- Kayıt (localStorage) ----------
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+};
+const DAY = 86400000;
+const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / DAY);
+const INTERVALS = [1, 3, 7, 14, 30, 60]; // tekrar aralıkları (gün)
+
+function todaysPhrasal() {
+  let start = store.get("startDay", null);
+  if (start === null) { start = today(); store.set("startDay", start); }
+  return PHRASAL[(today() - start) % PHRASAL.length];
+}
+
+// Kelime defteri: {w, tr, ex, type, level, due}
+function addToDeck(w, tr, ex, type) {
+  const deck = store.get("deck", []);
+  if (deck.some(d => d.w.toLowerCase() === w.toLowerCase())) return false;
+  deck.push({ w, tr, ex, type, level: 0, due: today() + 1 });
+  store.set("deck", deck);
+  return true;
+}
+const dueWords = () => store.get("deck", []).filter(d => d.due <= today());
+
+// ---------- Ekran öğeleri ----------
+const $ = id => document.getElementById(id);
+let current = store.get("char", "leo");
+let histories = store.get("histories", { leo: [], mia: [] });
+
+function selectChar(c) {
+  current = c; store.set("char", c);
+  document.querySelectorAll(".char").forEach(b => b.classList.toggle("active", b.dataset.c === c));
+  document.body.className = c + "-mode";
+  renderChat();
+}
+
+function renderChat() {
+  const chat = $("chat"); chat.innerHTML = "";
+  const h = histories[current];
+  if (!h.length) h.push({ role: "model", text: CHARS[current].hello });
+  h.forEach(m => chat.appendChild(bubble(m)));
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function bubble(m) {
+  const div = document.createElement("div");
+  div.className = "msg " + (m.role === "user" ? "me" : "bot");
+  div.textContent = m.text;
+  if (m.role === "model") {
+    const s = document.createElement("button");
+    s.className = "speak"; s.textContent = "🔊"; s.onclick = () => speak(m.text, current);
+    div.appendChild(s);
+    if (m.fix) { const f = document.createElement("div"); f.className = "fix"; f.textContent = "✏️ " + m.fix; div.appendChild(f); }
+    if (m.word) { const w = document.createElement("div"); w.className = "newword"; w.textContent = "📒 Yeni kelime: " + m.word; div.appendChild(w); }
+  }
+  return div;
+}
+
+// ---------- Sesli okuma ----------
+const FEMALE = /female|zira|samantha|aria|jenny|susan|hazel|libby|sonia|karen|moira|tessa|victoria|natasha|emma|ava/i;
+const MALE = /male|david|mark|guy|daniel|george|ryan|alex|fred|thomas|christopher|eric|andrew|brian/i;
+function pickVoice(gender) {
+  const en = speechSynthesis.getVoices().filter(v => v.lang.startsWith("en"));
+  const re = gender === "female" ? FEMALE : MALE;
+  const other = gender === "female" ? MALE : FEMALE;
+  return en.find(v => re.test(v.name) && !(gender === "male" && /female/i.test(v.name)))
+      || en.find(v => !other.test(v.name)) || en[0];
+}
+function speak(text, c) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const ch = CHARS[c] || CHARS.leo;
+  u.voice = pickVoice(ch.gender); u.lang = "en-US"; u.rate = ch.rate; u.pitch = ch.pitch;
+  speechSynthesis.speak(u);
+}
+speechSynthesis.onvoiceschanged = () => {};
+
+// ---------- Mikrofon ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+if (SR) {
+  rec = new SR(); rec.lang = "en-US"; rec.interimResults = true;
+  rec.onresult = e => {
+    const t = Array.from(e.results).map(r => r[0].transcript).join("");
+    $("text").value = t;
+    if (e.results[e.results.length - 1].isFinal) send();
+  };
+  rec.onend = () => $("mic").classList.remove("listening");
+  rec.onerror = e => setStatus("Mikrofon hatası: " + e.error + (e.error === "not-allowed" ? " (mikrofon iznini aç)" : ""));
+} else {
+  $("mic").onclick = () => setStatus("Bu tarayıcı sesli yazmayı desteklemiyor. Chrome kullan.");
+}
+$("mic").addEventListener("click", () => {
+  if (!rec) return;
+  speechSynthesis.cancel();
+  $("mic").classList.add("listening"); setStatus("Dinliyorum… İngilizce konuş.");
+  try { rec.start(); } catch {}
+});
+
+// ---------- Yapay zeka (Google Gemini) ----------
+const API = "https://generativelanguage.googleapis.com/v1beta";
+async function getModel(key) {
+  const cached = store.get("model", null);
+  if (cached) return cached;
+  const r = await fetch(API + "/models?pageSize=100", { headers: { "x-goog-api-key": key } });
+  if (!r.ok) throw new Error("Anahtar geçersiz olabilir (" + r.status + ")");
+  const list = (await r.json()).models || [];
+  const ok = list.filter(m => (m.supportedGenerationMethods || []).includes("generateContent")
+    && /flash/.test(m.name) && !/(tts|image|audio|live|exp|preview|thinking)/.test(m.name));
+  // en yeni "flash" modeli seç (lite olmayan tercih)
+  ok.sort((a, b) => (/lite/.test(a.name) - /lite/.test(b.name)) || b.name.localeCompare(a.name, undefined, { numeric: true }));
+  const name = (ok[0] || list[0]).name;
+  store.set("model", name);
+  return name;
+}
+
+function systemPrompt() {
+  const ch = CHARS[current];
+  let extra = "";
+  if (current === "mia") {
+    const pv = todaysPhrasal();
+    const due = dueWords().slice(0, 5).map(d => d.w);
+    extra = `\nToday's phrasal verb to teach: "${pv[0]}". Use it naturally in the conversation at least once early on.`;
+    if (due.length) extra += `\nThe user is reviewing these words, try to reuse some of them naturally: ${due.join(", ")}.`;
+    extra += `\nWhen it fits, introduce one new B1–C2 word and report it with a WORD line.`;
+  }
+  return ch.prompt + extra + RULES;
+}
+
+async function askAI() {
+  const key = store.get("apiKey", "");
+  if (!key) { openSettings(); throw new Error("Önce Ayarlar'dan API anahtarını gir."); }
+  const model = await getModel(key);
+  const contents = histories[current].slice(-20).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
+  if (contents[0]?.role === "model") contents.unshift({ role: "user", parts: [{ text: "Hi!" }] });
+  const r = await fetch(`${API}/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt() }] }, contents })
+  });
+  if (r.status === 429) throw new Error("Ücretsiz kullanım sınırına ulaşıldı, biraz bekleyip tekrar dene.");
+  if (r.status === 404) { store.set("model", null); throw new Error("Model bulunamadı, tekrar dene."); }
+  if (!r.ok) throw new Error("Hata " + r.status + ": " + (await r.text()).slice(0, 150));
+  const data = await r.json();
+  return (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+}
+
+function parseReply(raw) {
+  let fix = null, word = null;
+  const lines = raw.split("\n").filter(l => {
+    const t = l.trim();
+    if (/^FIX:/i.test(t)) { fix = t.replace(/^FIX:\s*/i, ""); return false; }
+    if (/^WORD:/i.test(t)) {
+      const [w, tr, ex] = t.replace(/^WORD:\s*/i, "").split("|").map(s => (s || "").trim());
+      if (w) { word = `${w} = ${tr}`; addToDeck(w, tr, ex, "word"); updateDue(); }
+      return false;
+    }
+    return true;
+  });
+  return { text: lines.join("\n").trim(), fix, word };
+}
+
+async function send() {
+  const t = $("text").value.trim();
+  if (!t) return;
+  $("text").value = "";
+  histories[current].push({ role: "user", text: t });
+  renderChat(); setStatus(CHARS[current].name + " yazıyor…");
+  try {
+    const reply = parseReply(await askAI());
+    histories[current].push({ role: "model", ...reply });
+    store.set("histories", histories);
+    renderChat(); setStatus(""); speak(reply.text, current);
+  } catch (e) {
+    histories[current].pop(); renderChat();
+    $("text").value = t; setStatus("⚠️ " + e.message);
+  }
+}
+
+// ---------- Günlük ders ekranı ----------
+function renderDaily() {
+  const pv = todaysPhrasal();
+  addToDeck(pv[0], pv[1], pv[2], "phrasal");
+  $("pvWord").textContent = pv[0];
+  $("pvMeaning").textContent = "🇹🇷 " + pv[1];
+  $("pvExample").textContent = pv[2];
+  $("pvSpeak").onclick = () => speak(pv[0] + ". " + pv[2], "mia");
+
+  const list = $("reviewList"); list.innerHTML = "";
+  const due = dueWords();
+  if (!due.length) { list.innerHTML = '<p class="status">Bugün tekrar edilecek kelime yok 🎉 Mia ile konuştukça yeni kelimeler eklenecek.</p>'; }
+  due.forEach(d => {
+    const div = document.createElement("div"); div.className = "review-item";
+    div.innerHTML = `<b></b> <small class="status"></small><div class="ans hidden"></div><div class="row">
+      <button class="reveal">Anlamını göster</button><button class="ok">✅ Bildim</button><button class="no">❌ Unuttum</button></div>`;
+    div.querySelector("b").textContent = d.w;
+    div.querySelector("small").textContent = d.type === "phrasal" ? "phrasal verb" : "kelime";
+    const ans = div.querySelector(".ans"); ans.textContent = `🇹🇷 ${d.tr}${d.ex ? " — " + d.ex : ""}`;
+    div.querySelector(".reveal").onclick = () => { ans.classList.remove("hidden"); speak(d.w, "mia"); };
+    div.querySelector(".ok").onclick = () => grade(d.w, true);
+    div.querySelector(".no").onclick = () => grade(d.w, false);
+    list.appendChild(div);
+  });
+  updateDue();
+}
+function grade(w, knew) {
+  const deck = store.get("deck", []);
+  const d = deck.find(x => x.w === w);
+  d.level = knew ? Math.min(d.level + 1, INTERVALS.length - 1) : 0;
+  d.due = today() + INTERVALS[d.level];
+  store.set("deck", deck); renderDaily();
+}
+function updateDue() { const n = dueWords().length; $("dueCount").textContent = n ? `(${n})` : ""; }
+
+// ---------- Düğmeler ----------
+function setStatus(s) { $("status").textContent = s; }
+function openSettings() { $("settings").classList.remove("hidden"); $("apiKey").value = store.get("apiKey", ""); }
+$("openSettings").onclick = () => $("settings").classList.toggle("hidden") || openSettings();
+$("saveKey").onclick = () => { store.set("apiKey", $("apiKey").value.trim()); store.set("model", null); $("settings").classList.add("hidden"); setStatus("Anahtar kaydedildi ✅"); };
+document.querySelectorAll(".char").forEach(b => b.onclick = () => selectChar(b.dataset.c));
+$("send").onclick = send;
+$("text").onkeydown = e => { if (e.key === "Enter") send(); };
+$("clearChat").onclick = () => { if (confirm("Bu karakterle olan sohbet silinsin mi?")) { histories[current] = []; store.set("histories", histories); renderChat(); } };
+$("tabChat").onclick = () => { $("chatView").classList.remove("hidden"); $("dailyView").classList.add("hidden"); $("tabChat").classList.add("on"); $("tabDaily").classList.remove("on"); };
+$("tabDaily").onclick = () => { $("dailyView").classList.remove("hidden"); $("chatView").classList.add("hidden"); $("tabDaily").classList.add("on"); $("tabChat").classList.remove("on"); renderDaily(); };
+
+selectChar(current);
+todaysPhrasal(); addToDeck(...todaysPhrasal(), "phrasal"); updateDue();
+if (!store.get("apiKey", "")) openSettings();
+</script>
+</body>
+</html>
