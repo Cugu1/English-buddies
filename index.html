@@ -58,6 +58,12 @@
   #mic.listening { animation: pulse 1s infinite; }
   @keyframes pulse { 50% { transform: scale(1.1); opacity: .7; } }
   .status { color: var(--muted); font-size: .85rem; min-height: 1.2em; margin-top: 6px; }
+  .lvl { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; vertical-align: middle; }
+  .lvl.C1, .lvl.C2 { background: #fdf2f8; color: #9d174d; }
+  .lvl.B2 { background: #ecfdf5; color: #065f46; }
+  .lesson-item { border-top: 1px solid #eee; padding: 10px 0; }
+  .lesson-item:first-child { border-top: 0; }
+  #topicQs { margin: 8px 0 12px; padding-left: 20px; }
   .tabs { display: flex; gap: 6px; }
   .tabs button { background: #e5e7eb; }
   .tabs button.on { background: var(--ink); color: #fff; }
@@ -66,7 +72,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>🇬🇧 English Buddies</h1>
+    <h1>🇬🇧 English Buddies <span class="lvl" id="levelBadge"></span></h1>
     <button class="ghost" id="openSettings">⚙️ Ayarlar</button>
   </header>
 
@@ -86,12 +92,29 @@
   <!-- GÜNLÜK DERS -->
   <section id="dailyView" class="hidden">
     <div class="card daily">
-      <h2>Bugünün phrasal verb'ü</h2>
-      <div class="pv" id="pvWord"></div>
-      <div id="pvMeaning"></div>
-      <div class="ex" id="pvExample"></div>
-      <button class="speak" id="pvSpeak">🔊 Dinle</button>
-      <p class="status">Mia bugün sohbette bu phrasal verb'ü kullanmaya çalışacak. Sen de kullan!</p>
+      <h2>📈 Seviyen</h2>
+      <div class="pv" id="levelBig">—</div>
+      <div class="status" id="levelInfo"></div>
+    </div>
+    <div id="dailyBox">
+      <div class="card daily">
+        <h2>💭 Günün konusu</h2>
+        <div class="pv" id="topicTitle"></div>
+        <ul id="topicQs"></ul>
+        <button class="ok" id="topicTalk">Mia ile bu konuyu konuş</button>
+      </div>
+      <div class="card daily">
+        <h2>📚 Günün 3 kelimesi</h2>
+        <div id="wordList"></div>
+      </div>
+      <div class="card daily">
+        <h2>🔗 Günün phrasal verb'ü</h2>
+        <div id="pvBox"></div>
+      </div>
+    </div>
+    <div class="card hidden" id="dailyErr">
+      <p class="status" id="dailyErrText"></p>
+      <button class="ok" id="dailyRetry">Tekrar dene</button>
     </div>
     <div class="card">
       <h2 style="font-size:1rem;margin:0">🔁 Tekrar zamanı gelenler</h2>
@@ -144,8 +167,10 @@ Rules for every reply:
 - If the user's last message had a grammar or word mistake, add ONE line at the very end:
   FIX: <the corrected sentence> — <very short explanation in Turkish>
 - If you used a useful new word the user may not know, add at most ONE line at the very end:
-  WORD: <word or phrase> | <Turkish meaning> | <short English example sentence>
-- Never write FIX or WORD lines if they are not needed.`;
+  WORD: <word or phrase> | <CEFR level: B1, B2, C1 or C2> | <Turkish meaning> | <short English example sentence>
+- If the user's last message has at least 5 English words, add ONE line at the very end estimating its CEFR level
+  (grammar range, vocabulary, accuracy): LEVEL: <A1, A2, B1, B2, C1 or C2>
+- Never write FIX, WORD or LEVEL lines if they are not needed.`;
 
 // ---------- Phrasal verb listesi (her gün sıradaki) ----------
 const PHRASAL = [
@@ -210,17 +235,51 @@ const DAY = 86400000;
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / DAY);
 const INTERVALS = [1, 3, 7, 14, 30, 60]; // tekrar aralıkları (gün)
 
-function todaysPhrasal() {
+// Yapay zeka ulaşılamazsa yedek phrasal verb
+function fallbackPhrasal() {
   let start = store.get("startDay", null);
   if (start === null) { start = today(); store.set("startDay", start); }
-  return PHRASAL[(today() - start) % PHRASAL.length];
+  const p = PHRASAL[(today() - start) % PHRASAL.length];
+  return { w: p[0], tr: p[1], ex: p[2], lvl: "B1" };
 }
 
-// Kelime defteri: {w, tr, ex, type, level, due}
-function addToDeck(w, tr, ex, type) {
+// ---------- Seviye takibi ----------
+const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+function addLevel(l) {
+  const i = LEVELS.indexOf(l.toUpperCase());
+  if (i < 0) return;
+  const arr = store.get("levels", []);
+  arr.push(i + 1); store.set("levels", arr.slice(-15)); // son 15 mesaj
+  updateLevelUI();
+}
+function userLevel() { // ortalama (1=A1 … 6=C2), veri yoksa null
+  const arr = store.get("levels", []);
+  return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+}
+function levelName(v) {
+  if (v == null) return "?";
+  const base = Math.floor(v), plus = v - base >= 0.5 && base < 6;
+  return LEVELS[Math.max(0, base - 1)] + (plus ? "+" : "");
+}
+// Öğretilecek seviye: senin seviyenin bir üstü, B1–C2 arasında
+function targetLevel() {
+  const v = userLevel() ?? 3;
+  return LEVELS[Math.min(6, Math.max(3, Math.round(v) + 1)) - 1];
+}
+function updateLevelUI() {
+  const v = userLevel(), n = store.get("levels", []).length;
+  $("levelBadge").textContent = v == null ? "" : levelName(v);
+  $("levelBig").textContent = v == null ? "Henüz bilinmiyor" : levelName(v);
+  $("levelInfo").textContent = v == null
+    ? "En az 5 kelimelik İngilizce mesajlar yazdıkça seviyen ölçülecek."
+    : `Son ${n} mesajına göre. Bugünkü kelimeler ve konu ${targetLevel()} seviyesine göre seçiliyor.`;
+}
+
+// Kelime defteri: {w, tr, ex, lvl, type, level, due}  (level = tekrar basamağı, lvl = CEFR)
+function addToDeck(w, tr, ex, type, lvl) {
   const deck = store.get("deck", []);
   if (deck.some(d => d.w.toLowerCase() === w.toLowerCase())) return false;
-  deck.push({ w, tr, ex, type, level: 0, due: today() + 1 });
+  deck.push({ w, tr, ex, type, lvl: lvl || "", level: 0, due: today() + 1 });
   store.set("deck", deck);
   return true;
 }
@@ -304,50 +363,78 @@ $("mic").addEventListener("click", () => {
 
 // ---------- Yapay zeka (Google Gemini) ----------
 const API = "https://generativelanguage.googleapis.com/v1beta";
-async function getModel(key) {
-  const cached = store.get("model", null);
-  if (cached) return cached;
-  const r = await fetch(API + "/models?pageSize=100", { headers: { "x-goog-api-key": key } });
+// Ücretsiz katmanda çalışması en olası modeller, öncelik sırasıyla
+const PREFERRED = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.0-flash", "gemini-2.0-flash-lite"];
+async function getModels(key) {
+  const cached = store.get("models", null);
+  if (cached && cached.length) return cached;
+  const r = await fetch(API + "/models?pageSize=200", { headers: { "x-goog-api-key": key } });
   if (!r.ok) throw new Error("Anahtar geçersiz olabilir (" + r.status + ")");
-  const list = (await r.json()).models || [];
-  const ok = list.filter(m => (m.supportedGenerationMethods || []).includes("generateContent")
-    && /flash/.test(m.name) && !/(tts|image|audio|live|exp|preview|thinking)/.test(m.name));
-  // en yeni "flash" modeli seç (lite olmayan tercih)
-  ok.sort((a, b) => (/lite/.test(a.name) - /lite/.test(b.name)) || b.name.localeCompare(a.name, undefined, { numeric: true }));
-  const name = (ok[0] || list[0]).name;
-  store.set("model", name);
-  return name;
+  const names = ((await r.json()).models || [])
+    .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+    .map(m => m.name.replace("models/", ""));
+  const others = names.filter(n => /flash/.test(n) && !/(tts|image|audio|live|exp|preview|thinking)/.test(n) && !PREFERRED.includes(n));
+  const list = [...PREFERRED.filter(n => names.includes(n)), ...others];
+  store.set("models", list);
+  return list;
 }
 
 function systemPrompt() {
   const ch = CHARS[current];
-  let extra = "";
-  if (current === "mia") {
-    const pv = todaysPhrasal();
-    const due = dueWords().slice(0, 5).map(d => d.w);
-    extra = `\nToday's phrasal verb to teach: "${pv[0]}". Use it naturally in the conversation at least once early on.`;
-    if (due.length) extra += `\nThe user is reviewing these words, try to reuse some of them naturally: ${due.join(", ")}.`;
-    extra += `\nWhen it fits, introduce one new B1–C2 word and report it with a WORD line.`;
+  const v = userLevel();
+  let extra = v == null ? "" : `\nThe user's estimated CEFR level is ${levelName(v)}.`;
+  if (current === "leo") {
+    extra += `\nStay within A1–B1. If the user seems B1 or higher, use the upper end (B1); if weaker, keep it very simple (A1–A2).`;
+  } else {
+    const d = store.get("daily", null);
+    const due = dueWords().slice(0, 5).map(x => x.w);
+    extra += `\nSpeak about one step above the user's level (target ${targetLevel()}), never below B1.
+If the user struggles (short answers, many mistakes), simplify a little; if they answer easily, raise the challenge.`;
+    if (d && d.day === today()) {
+      extra += `\nToday's discussion topic: "${d.topic.title}". Questions to explore: ${d.topic.questions.join(" / ")}.
+Guide the conversation to make the user think deeply about this topic: ask follow-up "why/how/what if" questions, gently challenge their opinions.
+Today's words: ${d.words.map(w => w.w).join(", ")}. Today's phrasal verb: "${d.phrasal.w}".
+Use them yourself naturally and encourage the user to use them; praise them when they do.`;
+    }
+    if (due.length) extra += `\nThe user is reviewing these older words, reuse some of them naturally: ${due.join(", ")}.`;
+    extra += `\nWhen it fits, introduce one new B1–C2 word (not one of today's words) and report it with a WORD line.`;
   }
   return ch.prompt + extra + RULES;
 }
 
 async function askAI() {
-  const key = store.get("apiKey", "");
-  if (!key) { openSettings(); throw new Error("Önce Ayarlar'dan API anahtarını gir."); }
-  const model = await getModel(key);
   const contents = histories[current].slice(-20).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
   if (contents[0]?.role === "model") contents.unshift({ role: "user", parts: [{ text: "Hi!" }] });
-  const r = await fetch(`${API}/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt() }] }, contents })
-  });
-  if (r.status === 429) throw new Error("Ücretsiz kullanım sınırına ulaşıldı, biraz bekleyip tekrar dene.");
-  if (r.status === 404) { store.set("model", null); throw new Error("Model bulunamadı, tekrar dene."); }
-  if (!r.ok) throw new Error("Hata " + r.status + ": " + (await r.text()).slice(0, 150));
-  const data = await r.json();
-  return (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+  return callGemini({ systemInstruction: { parts: [{ text: systemPrompt() }] }, contents });
+}
+
+// Gemini'ye istek gönder; sınıra takılan/bulunamayan modelde sıradakine geç
+async function callGemini(payload) {
+  const key = store.get("apiKey", "");
+  if (!key) { openSettings(); throw new Error("Önce Ayarlar'dan API anahtarını gir."); }
+  const body = JSON.stringify(payload);
+
+  // Son çalışan modelden başla; sınıra takılan/bulunamayan modelde sıradakine geç
+  let models = await getModels(key);
+  const last = store.get("model", null);
+  if (last && models.includes(last)) models = [last, ...models.filter(m => m !== last)];
+  let lastErr = "";
+  for (const model of models) {
+    const r = await fetch(`${API}/models/${model}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body
+    });
+    if (r.ok) {
+      store.set("model", model);
+      const data = await r.json();
+      return (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+    }
+    const msg = (await r.json().catch(() => ({})))?.error?.message || "";
+    lastErr = `${model}: ${r.status} ${msg.slice(0, 160)}`;
+    console.warn(lastErr);
+    if (![429, 404, 403, 503].includes(r.status)) break;
+  }
+  store.set("models", null);
+  throw new Error("Hiçbir model cevap vermedi. Biraz bekleyip tekrar dene. (" + lastErr + ")");
 }
 
 function parseReply(raw) {
@@ -355,9 +442,12 @@ function parseReply(raw) {
   const lines = raw.split("\n").filter(l => {
     const t = l.trim();
     if (/^FIX:/i.test(t)) { fix = t.replace(/^FIX:\s*/i, ""); return false; }
+    if (/^LEVEL:/i.test(t)) { addLevel(t.replace(/^LEVEL:\s*/i, "").trim().slice(0, 2)); return false; }
     if (/^WORD:/i.test(t)) {
-      const [w, tr, ex] = t.replace(/^WORD:\s*/i, "").split("|").map(s => (s || "").trim());
-      if (w) { word = `${w} = ${tr}`; addToDeck(w, tr, ex, "word"); updateDue(); }
+      let parts = t.replace(/^WORD:\s*/i, "").split("|").map(s => (s || "").trim());
+      if (!/^[ABC][12]$/i.test(parts[1] || "")) parts.splice(1, 0, ""); // seviye yazılmamışsa
+      const [w, lvl, tr, ex] = parts;
+      if (w) { word = `${w}${lvl ? " (" + lvl.toUpperCase() + ")" : ""} = ${tr}`; addToDeck(w, tr, ex, "word", lvl.toUpperCase()); updateDue(); }
       return false;
     }
     return true;
@@ -382,14 +472,90 @@ async function send() {
   }
 }
 
+// ---------- Günlük ders üretimi (günde 1 istek) ----------
+let dailyLoading = null, dailyError = "";
+function ensureDaily() {
+  const d = store.get("daily", null);
+  if (d && d.day === today()) return Promise.resolve(d);
+  if (dailyLoading) return dailyLoading;
+  dailyError = "";
+  dailyLoading = generateDaily()
+    .catch(e => { dailyError = e.message; })
+    .finally(() => { dailyLoading = null; if (!$("dailyView").classList.contains("hidden")) renderDaily(); });
+  return dailyLoading;
+}
+
+async function generateDaily() {
+  const known = store.get("deck", []).map(d => d.w).slice(-400);
+  const topics = store.get("topics", []);
+  const target = targetLevel();
+  const prompt = `Create today's English lesson for a Turkish learner. Estimated learner level: ${levelName(userLevel())} (unknown = assume B1). Target level: ${target}.
+Return ONLY JSON in exactly this shape:
+{"topic":{"title":"short catchy topic title","intro":"2-3 sentences in English that open a discussion","questions":["q1","q2","q3"]},
+ "words":[{"w":"word","lvl":"B2","tr":"Türkçe anlamı","ex":"natural English example sentence"}, ... exactly 3 items],
+ "phrasal":{"w":"phrasal verb","lvl":"B2","tr":"Türkçe anlamı","ex":"example sentence"}}
+Rules:
+- Every word and the phrasal verb must truly be CEFR B1, B2, C1 or C2 (use the real CEFR level), mostly around ${target}; include at least one word above the target to stretch the learner.
+- The words should be useful for discussing today's topic.
+- Do NOT use any of these already-taught items: ${known.join(", ") || "(none)"}.
+- The topic must be different from these past topics: ${topics.join(" | ") || "(none)"}. Vary the field (society, science, ethics, psychology, culture, technology, environment, work, relationships, philosophy, everyday dilemmas...).
+- The questions must make the learner think and give opinions (why / what if / would you...). Difficulty of the questions should match ${target}.
+- Turkish meanings must be accurate and short.`;
+  const raw = await callGemini({
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 1.0 }
+  });
+  const data = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim());
+  if (!data.topic?.title || !Array.isArray(data.words) || !data.phrasal?.w) throw new Error("Ders içeriği eksik geldi, tekrar dene.");
+  const daily = { day: today(), topic: data.topic, words: data.words.slice(0, 3), phrasal: data.phrasal };
+  store.set("daily", daily);
+  store.set("topics", [...topics, data.topic.title].slice(-90));
+  daily.words.forEach(w => addToDeck(w.w, w.tr, w.ex, "word", (w.lvl || "").toUpperCase()));
+  addToDeck(daily.phrasal.w, daily.phrasal.tr, daily.phrasal.ex, "phrasal", (daily.phrasal.lvl || "").toUpperCase());
+  addTopicIntro(daily);
+  updateDue();
+  return daily;
+}
+
+// Mia sohbete günün konusuyla başlasın
+function addTopicIntro(d) {
+  if (histories.mia.some(m => m.topicDay === d.day)) return;
+  histories.mia.push({ role: "model", topicDay: d.day,
+    text: `New day, new topic: "${d.topic.title}". ${d.topic.intro} ${d.topic.questions[0]}` });
+  store.set("histories", histories);
+  if (current === "mia") renderChat();
+}
+
+function lvlBadge(l) { return l ? `<span class="lvl ${l}">${l}</span>` : ""; }
+function lessonItem(x) {
+  const div = document.createElement("div"); div.className = "lesson-item";
+  div.innerHTML = `<b></b> ${lvlBadge((x.lvl || "").toUpperCase().slice(0, 2))} <button class="speak">🔊</button><div></div><div class="ex"></div>`;
+  div.querySelector("b").textContent = x.w;
+  div.querySelectorAll("div")[0].textContent = "🇹🇷 " + x.tr;
+  div.querySelector(".ex").textContent = x.ex;
+  div.querySelector(".speak").onclick = () => speak(x.w + ". " + x.ex, "mia");
+  return div;
+}
+
 // ---------- Günlük ders ekranı ----------
 function renderDaily() {
-  const pv = todaysPhrasal();
-  addToDeck(pv[0], pv[1], pv[2], "phrasal");
-  $("pvWord").textContent = pv[0];
-  $("pvMeaning").textContent = "🇹🇷 " + pv[1];
-  $("pvExample").textContent = pv[2];
-  $("pvSpeak").onclick = () => speak(pv[0] + ". " + pv[2], "mia");
+  updateLevelUI();
+  const d = store.get("daily", null);
+  const ready = d && d.day === today();
+  $("dailyBox").classList.toggle("hidden", !ready);
+  $("dailyErr").classList.toggle("hidden", ready);
+  if (ready) {
+    $("topicTitle").textContent = d.topic.title;
+    $("topicQs").innerHTML = "";
+    d.topic.questions.forEach(q => { const li = document.createElement("li"); li.textContent = q; $("topicQs").appendChild(li); });
+    $("wordList").innerHTML = ""; d.words.forEach(w => $("wordList").appendChild(lessonItem(w)));
+    $("pvBox").innerHTML = ""; $("pvBox").appendChild(lessonItem(d.phrasal));
+  } else if (dailyLoading) {
+    $("dailyErrText").textContent = "⏳ Günün dersi hazırlanıyor…"; $("dailyRetry").classList.add("hidden");
+  } else {
+    $("dailyErrText").textContent = store.get("apiKey", "") ? "⚠️ Günün dersi hazırlanamadı. " + dailyError : "Günün dersi için önce Ayarlar'dan API anahtarını gir.";
+    $("dailyRetry").classList.remove("hidden");
+  }
 
   const list = $("reviewList"); list.innerHTML = "";
   const due = dueWords();
@@ -399,7 +565,7 @@ function renderDaily() {
     div.innerHTML = `<b></b> <small class="status"></small><div class="ans hidden"></div><div class="row">
       <button class="reveal">Anlamını göster</button><button class="ok">✅ Bildim</button><button class="no">❌ Unuttum</button></div>`;
     div.querySelector("b").textContent = d.w;
-    div.querySelector("small").textContent = d.type === "phrasal" ? "phrasal verb" : "kelime";
+    div.querySelector("small").innerHTML = (d.type === "phrasal" ? "phrasal verb " : "kelime ") + lvlBadge(d.lvl);
     const ans = div.querySelector(".ans"); ans.textContent = `🇹🇷 ${d.tr}${d.ex ? " — " + d.ex : ""}`;
     div.querySelector(".reveal").onclick = () => { ans.classList.remove("hidden"); speak(d.w, "mia"); };
     div.querySelector(".ok").onclick = () => grade(d.w, true);
@@ -421,7 +587,7 @@ function updateDue() { const n = dueWords().length; $("dueCount").textContent = 
 function setStatus(s) { $("status").textContent = s; }
 function openSettings() { $("settings").classList.remove("hidden"); $("apiKey").value = store.get("apiKey", ""); }
 $("openSettings").onclick = () => $("settings").classList.toggle("hidden") || openSettings();
-$("saveKey").onclick = () => { store.set("apiKey", $("apiKey").value.trim()); store.set("model", null); $("settings").classList.add("hidden"); setStatus("Anahtar kaydedildi ✅"); };
+$("saveKey").onclick = () => { store.set("apiKey", $("apiKey").value.trim()); store.set("model", null); store.set("models", null); $("settings").classList.add("hidden"); setStatus("Anahtar kaydedildi ✅"); ensureDaily(); };
 document.querySelectorAll(".char").forEach(b => b.onclick = () => selectChar(b.dataset.c));
 $("send").onclick = send;
 $("text").onkeydown = e => { if (e.key === "Enter") send(); };
@@ -429,9 +595,16 @@ $("clearChat").onclick = () => { if (confirm("Bu karakterle olan sohbet silinsin
 $("tabChat").onclick = () => { $("chatView").classList.remove("hidden"); $("dailyView").classList.add("hidden"); $("tabChat").classList.add("on"); $("tabDaily").classList.remove("on"); };
 $("tabDaily").onclick = () => { $("dailyView").classList.remove("hidden"); $("chatView").classList.add("hidden"); $("tabDaily").classList.add("on"); $("tabChat").classList.remove("on"); renderDaily(); };
 
+$("dailyRetry").onclick = () => { ensureDaily(); renderDaily(); };
+$("topicTalk").onclick = () => {
+  const d = store.get("daily", null);
+  if (d) addTopicIntro(d);
+  $("tabChat").click(); selectChar("mia");
+};
+
 selectChar(current);
-todaysPhrasal(); addToDeck(...todaysPhrasal(), "phrasal"); updateDue();
-if (!store.get("apiKey", "")) openSettings();
+updateDue(); updateLevelUI();
+if (!store.get("apiKey", "")) openSettings(); else ensureDaily();
 </script>
 </body>
 </html>
