@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>English Buddies – İngilizce Sohbet</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f6fde">
+<link rel="icon" href="simgeler/icon-192.png">
+<link rel="apple-touch-icon" href="simgeler/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="English Buddies">
 <style>
   :root {
     --bg: #f4f1ea; --card: #fff; --ink: #1f2430; --muted: #6b7280;
@@ -74,6 +81,9 @@
   .tabs button { background: #e5e7eb; }
   .tabs button.on { background: var(--ink); color: #fff; }
   .tabs { flex-wrap: wrap; }
+  #micLang { padding: 0 10px; font-weight: 700; font-size: .85rem; }
+  #micLang.tr { background: #e30a17; color: #fff; border-color: #e30a17; }
+  .trbox { font-size: .9rem; background: #f3f4f6; border-left: 3px solid #e30a17; padding: 6px 10px; border-radius: 8px; margin-top: 6px; }
   .stats { font-size: .9rem; font-weight: 700; white-space: nowrap; }
   .tureng { font-size: .78rem; color: #b91c1c; text-decoration: none; border: 1px solid #fecaca; border-radius: 999px; padding: 1px 8px; margin-left: 4px; }
   .search { display: flex; gap: 8px; }
@@ -107,7 +117,8 @@
 <div class="wrap">
   <header>
     <h1>🇬🇧 English Buddies <span class="lvl" id="levelBadge"></span></h1>
-    <span class="stats" id="stats"></span>
+    <span><button class="ok hidden" id="installBtn" style="padding:6px 12px;font-size:.85rem">📲 Yükle</button>
+    <span class="stats" id="stats"></span></span>
   </header>
 
   <div class="tabs">
@@ -167,6 +178,11 @@
       <div id="patternBox"><p class="status">⏳ Kalıplar hazırlanıyor…</p></div>
     </div>
     <div class="card daily">
+      <h2>👩‍🏫 Öğretmen defteri <small class="status">her hafta öğretmenlik üzerine okuyup kendilerini geliştirirler</small></h2>
+      <div id="teacherBox"><p class="status">⏳ Hazırlanıyor…</p></div>
+      <button class="reveal" id="teacherNow" style="margin-top:8px">🔄 Yeniden araştır</button>
+    </div>
+    <div class="card daily">
       <h2>🧠 Leo ve Mia seni ne kadar tanıyor?</h2>
       <p class="status">Konuştukça ilgi alanlarını, hedeflerini ve sık yaptığın hataları öğrenip sohbeti ve dersleri sana göre ayarlarlar.</p>
       <div id="profileBox"></div>
@@ -200,6 +216,7 @@
       <div id="chat"></div>
       <div class="composer">
         <button id="mic" title="Konuş">🎤</button>
+        <button id="micLang" class="ghost" title="Mikrofon dili: İngilizce / Türkçe">EN</button>
         <input type="text" id="text" placeholder="Type in English…">
         <button id="send">Gönder</button>
       </div>
@@ -245,6 +262,8 @@ You answer in JSON with these fields:
   American and British English, write one short line like "🇺🇸 apartment / 🇬🇧 flat — Türkçe kısa açıklama". Otherwise "".
 - If the user asks in Turkish what something means (e.g. "... ne demek?", "anlamı ne?"), give the Turkish meaning
   briefly inside "reply", then continue in English.
+- If the user writes a whole sentence in Turkish (e.g. "bunu İngilizce nasıl derim", or just speaks Turkish), reply in English
+  but first give the natural English version of what they said in "fix" like: "İngilizcesi: <English sentence> — şimdi sen söylemeyi dene".
 - Whenever you write Turkish (in any field), use correct Turkish letters (ç, ğ, ı, İ, ö, ş, ü).`;
 
 // Cevabın beklenen yapısı (yapay zeka bu kalıba uymak zorunda)
@@ -402,6 +421,11 @@ function bubble(m) {
     const s = document.createElement("button");
     s.className = "speak"; s.textContent = "🔊"; s.onclick = () => speak(m.text, current);
     div.appendChild(s);
+    const tb = document.createElement("button");
+    tb.className = "speak"; tb.textContent = "🇹🇷 Çevir"; tb.title = "Türkçeye çevir";
+    tb.onclick = () => translateMsg(m, div, tb);
+    div.appendChild(tb);
+    if (m.tr) showTr(div, m.tr);
     if (m.fix) { const f = document.createElement("div"); f.className = "fix"; f.textContent = "✏️ " + m.fix; div.appendChild(f); }
     if (m.word) {
       const w = document.createElement("div"); w.className = "newword"; w.textContent = "📒 Yeni kelime: " + m.word;
@@ -458,7 +482,7 @@ function turengLink(q) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 if (SR) {
-  rec = new SR(); rec.lang = "en-US"; rec.interimResults = true;
+  rec = new SR(); rec.lang = store.get("micLang", "en") === "tr" ? "tr-TR" : "en-US"; rec.interimResults = true;
   rec.onresult = e => {
     const t = Array.from(e.results).map(r => r[0].transcript).join("");
     $("text").value = t;
@@ -472,10 +496,40 @@ if (SR) {
 $("mic").addEventListener("click", () => {
   if (!rec) return;
   speechSynthesis.cancel();
-  $("mic").classList.add("listening"); setStatus("Dinliyorum… İngilizce konuş.");
+  $("mic").classList.add("listening");
+  setStatus(rec.lang === "tr-TR" ? "Dinliyorum… Türkçe konuş (örn: \"… ne demek?\", \"bunu İngilizce nasıl derim?\")." : "Dinliyorum… İngilizce konuş.");
   window.Avatar?.setState("listening");
   try { rec.start(); } catch {}
 });
+
+// Mikrofon dili düğmesi (EN ⇄ TR)
+function setMicLang(l) {
+  store.set("micLang", l);
+  $("micLang").textContent = l.toUpperCase(); $("micLang").classList.toggle("tr", l === "tr");
+  if (rec) rec.lang = l === "tr" ? "tr-TR" : "en-US";
+}
+$("micLang").onclick = () => setMicLang(store.get("micLang", "en") === "tr" ? "en" : "tr");
+setMicLang(store.get("micLang", "en"));
+
+// ---------- 🇹🇷 Çevir ----------
+function showTr(div, tr) {
+  let b = div.querySelector(".trbox");
+  if (!b) { b = document.createElement("div"); b.className = "trbox"; div.appendChild(b); }
+  b.textContent = "🇹🇷 " + tr;
+}
+async function translateMsg(m, div, btn) {
+  if (m.tr) { const b = div.querySelector(".trbox"); if (b) { b.remove(); return; } showTr(div, m.tr); return; }
+  btn.textContent = "⏳"; btn.disabled = true;
+  try {
+    const raw = await callGemini({ contents: [{ role: "user", parts: [{ text:
+      `Translate this English message into natural, fluent Turkish (use proper Turkish letters). Return ONLY the translation.
+
+${m.text}` }] }],
+      generationConfig: { temperature: 0.2 } });
+    m.tr = raw.trim(); store.set("histories", histories); showTr(div, m.tr);
+  } catch (e) { setStatus("⚠️ Çeviri yapılamadı: " + e.message); }
+  btn.textContent = "🇹🇷 Çevir"; btn.disabled = false;
+}
 
 // ---------- Yapay zeka (Google Gemini) ----------
 // Yapay zekaya aracı sunucumuz (Cloudflare) üzerinden bağlanıyoruz; anahtar orada saklı
@@ -507,7 +561,7 @@ function systemPrompt() {
     extra += `\nToday's sentence patterns: ${pt.items.map(p => `"${p.pattern}"`).join(", ")}.
 Use one of them naturally in your replies when it fits, and invite the user to try it. If the user uses one correctly, praise it.`;
   }
-  extra += profileText();
+  extra += profileText() + teacherText();
   if (current === "leo") {
     extra += `\nStay within A1–B1. If the user seems B1 or higher, use the upper end (B1); if weaker, keep it very simple (A1–A2).`;
   } else {
@@ -553,7 +607,7 @@ async function callGemini(payload) {
     } catch (e) { lastErr = `${model}: zaman aşımı`; console.warn(lastErr); continue; }
     if (r.ok) {
       store.set("model", model);
-      const data = await r.json();
+      const data = await r.json(); callGemini.last = data;
       return (data.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
     }
     const msg = (await r.json().catch(() => ({})))?.error?.message || "";
@@ -757,6 +811,81 @@ function profileForPrompt() { // günlük ders/kalıp üretimine kısa özet
   return `\nAbout the learner (personalise to this): interests: ${(p.interests || []).join("; ") || "?"}. Goals: ${(p.goals || []).join("; ") || "?"}. Frequent mistakes: ${(p.mistakes || []).join("; ") || "?"}.`;
 }
 
+// ---------- Öğretmen defteri: haftada bir internetten öğretmenlik araştırması ----------
+const week = () => Math.floor(today() / 7);
+function teacherText() {
+  const t = store.get("teacher", null);
+  if (!t || !t.tips?.length) return "";
+  return `\nYour teaching playbook for this week (you researched it yourself to become the best English teacher):\n` +
+    t.tips.map(x => "- " + x.en).join("\n") + (t.focus_en ? `\nThis week's focus for this learner: ${t.focus_en}` : "") +
+    `\nApply these naturally in the conversation; never mention the playbook.`;
+}
+let teacherLoading = null;
+function ensureTeacher(force) {
+  const t = store.get("teacher", null);
+  if (!force && t && t.week === week()) return Promise.resolve(t);
+  if (!teacherLoading) teacherLoading = generateTeacher()
+    .catch(e => { console.warn("öğretmen defteri:", e.message); if (!store.get("teacher", null)) $("teacherBox").innerHTML = '<p class="status">⚠️ Araştırma yapılamadı, sonra tekrar denenecek.</p>'; })
+    .finally(() => { teacherLoading = null; renderTeacher(); });
+  return teacherLoading;
+}
+// Ücretsiz araştırma kaynağı: Wikipedia (anahtar gerektirmez). Her hafta 2 farklı öğretim konusu okunur.
+const RESEARCH = ["Corrective feedback", "Spaced repetition", "Input hypothesis", "Task-based language learning",
+  "Communicative language teaching", "Motivation in second-language learning", "Language transfer", "Interlanguage",
+  "Lexical approach", "Scaffolding (education)", "Shadowing (language learning)", "Second-language acquisition",
+  "Turkish phonology", "Formulaic language", "Language anxiety", "Retrieval practice", "Fluency (language)", "Collocation"];
+async function wikiResearch() {
+  const w = week(), topics = [RESEARCH[(w * 2) % RESEARCH.length], RESEARCH[(w * 2 + 1) % RESEARCH.length]];
+  const out = [];
+  for (const q of topics) {
+    try {
+      const url = "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=extracts|info&inprop=url&explaintext=1&exchars=2500&gsrsearch=" + encodeURIComponent(q);
+      const j = await (await fetch(url, { signal: AbortSignal.timeout(15000) })).json();
+      const pg = Object.values(j.query?.pages || {})[0];
+      if (pg?.extract) out.push({ title: pg.title, uri: pg.fullurl, text: pg.extract });
+    } catch (e) { console.warn("wikipedia:", e.message); }
+  }
+  return out;
+}
+async function generateTeacher() {
+  const old = store.get("teacher", null);
+  const docs = await wikiResearch();
+  const prompt = `You are the head teacher for two AI English conversation tutors (Leo: A1–B1, Mia: B1–C2) who teach a Turkish adult by voice/text chat.
+${docs.length ? "This week you researched these articles:\n" + docs.map(d => `### ${d.title}\n${d.text}`).join("\n\n") + "\nUse what you learned from them (plus your expertise) to write this week's playbook." : "Use evidence-based language-teaching research to write this week's playbook."}
+Learner level: ${levelName(userLevel())}.${profileForPrompt()}
+${old?.tips?.length ? "Last week's tips (do not repeat them, build on them): " + old.tips.map(x => x.en).join(" | ") : ""}
+Answer ONLY in this exact line format, nothing else:
+FOCUS: <one sentence in English: what to focus on with this learner this week> || <same in Turkish>
+TIP: <one concrete instruction for the tutors, in English, max 25 words> || <short Turkish explanation for the learner>
+(exactly 6 TIP lines)`;
+  const raw = await callGemini({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7 } });
+  const sources = docs.map(d => ({ title: "Wikipedia: " + d.title, uri: d.uri }));
+  const lines = raw.split("\n").map(l => l.trim());
+  const split = l => l.replace(/^(FOCUS|TIP):\s*/i, "").split("||").map(x => x.trim());
+  const focus = lines.find(l => /^FOCUS:/i.test(l));
+  const tips = lines.filter(l => /^TIP:/i.test(l)).map(split).filter(([en]) => en).map(([en, tr]) => ({ en: en.slice(0, 220), tr: (tr || "").slice(0, 220) })).slice(0, 6);
+  if (tips.length < 3) throw new Error("Defter eksik geldi");
+  const [fen, ftr] = focus ? split(focus) : ["", ""];
+  const t = { week: week(), focus_en: fen || "", focus_tr: ftr || "", tips, sources, searched: sources.length > 0 };
+  store.set("teacher", t);
+  return t;
+}
+function renderTeacher() {
+  const t = store.get("teacher", null), box = $("teacherBox");
+  if (!t) { if (teacherLoading) box.innerHTML = '<p class="status">⏳ Leo ve Mia araştırma yapıyor…</p>'; return; }
+  box.innerHTML = "";
+  if (t.focus_tr) { const f = document.createElement("p"); f.innerHTML = "<b>🎯 Bu haftanın odağı:</b> "; f.append(t.focus_tr); box.appendChild(f); }
+  const ul = document.createElement("ul"); ul.style.paddingLeft = "20px";
+  t.tips.forEach(x => { const li = document.createElement("li"); li.textContent = x.tr || x.en; li.title = x.en; ul.appendChild(li); });
+  box.appendChild(ul);
+  const src = document.createElement("div"); src.className = "status";
+  if (t.sources?.length) {
+    src.append("📚 Kaynaklar: ");
+    t.sources.forEach((s, i) => { const a = document.createElement("a"); a.href = s.uri; a.target = "_blank"; a.rel = "noopener"; a.textContent = s.title; src.append(a); if (i < t.sources.length - 1) src.append(" · "); });
+  } else src.textContent = "📚 Bu hafta kaynak okunamadı; yapay zekanın kendi bilgisiyle hazırlandı.";
+  box.appendChild(src);
+}
+
 // ---------- Günün cümle kalıpları (Amerikan / İngiliz) ----------
 let patternsLoading = null, patternsFailed = false;
 function patternLevel() { // senin seviyen + 1, A2–C2 arası
@@ -855,7 +984,7 @@ function renderDaily() {
     $("dailyRetry").classList.remove("hidden");
   }
 
-  renderPatterns(); renderProfile();
+  renderPatterns(); renderProfile(); renderTeacher();
   const list = $("reviewList"); list.innerHTML = "";
   const due = dueWords();
   if (!due.length) { list.innerHTML = '<p class="status">Bugün tekrar edilecek kelime yok 🎉 Mia ile konuştukça yeni kelimeler eklenecek.</p>'; }
@@ -905,6 +1034,7 @@ $("profileNow").onclick = async () => {
   try { await updateProfile(); } catch (e) { alert("Güncellenemedi: " + e.message); }
   $("profileNow").textContent = "🔄 Şimdi güncelle"; renderProfile();
 };
+$("teacherNow").onclick = () => { $("teacherBox").innerHTML = '<p class="status">⏳ Leo ve Mia araştırma yapıyor…</p>'; ensureTeacher(true); };
 $("profileForget").onclick = () => { if (confirm("Leo ve Mia senin hakkında öğrendiklerini unutsun mu?")) { localStorage.removeItem("profile"); renderProfile(); } };
 $("turengForm").onsubmit = e => { e.preventDefault(); const q = $("turengQ").value.trim(); if (q) window.open(turengLink(q).href, "_blank", "noopener"); };
 
@@ -918,7 +1048,17 @@ $("topicTalk").onclick = () => {
 selectChar(current);
 updateDue(); updateLevelUI();
 localStorage.removeItem("apiKey"); // eski sürümden kalan anahtarı tarayıcıdan sil
-ensureDaily().then(() => ensurePatterns());
+ensureDaily().then(() => ensurePatterns()).then(() => ensureTeacher());
+
+// ---------- Uygulama olarak yükleme (PWA) ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(e => console.warn("sw:", e.message));
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("installBtn").classList.remove("hidden"); });
+$("installBtn").onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("installBtn").classList.add("hidden");
+};
+window.addEventListener("appinstalled", () => $("installBtn").classList.add("hidden"));
 </script>
 <script src="oyunlar.js?v=2"></script>
 <script type="importmap">
