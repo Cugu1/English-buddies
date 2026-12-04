@@ -41,7 +41,13 @@
   .reveal { background: #f3f4f6; }
 
   /* Sohbet */
-  #chat { min-height: 240px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  /* 3D sahne */
+  .stage { height: 280px; margin-top: 12px; border-radius: var(--radius); overflow: hidden; }
+  .leo-mode .stage { background: radial-gradient(circle at 50% 35%, #ffffff 0%, #dbe7ff 70%); }
+  .mia-mode .stage { background: radial-gradient(circle at 50% 35%, #ffffff 0%, #fbdbe7 70%); }
+  #avatar { width: 100%; height: 100%; display: block; }
+  @media (max-width: 500px) { .stage { height: 220px; } }
+  #chat { min-height: 160px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
   .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; }
   .msg.me { align-self: flex-end; background: #1f2430; color: #fff; border-bottom-right-radius: 4px; }
   .msg.bot { align-self: flex-start; border-bottom-left-radius: 4px; }
@@ -67,27 +73,71 @@
   .tabs { display: flex; gap: 6px; }
   .tabs button { background: #e5e7eb; }
   .tabs button.on { background: var(--ink); color: #fff; }
+  .tabs { flex-wrap: wrap; }
+  .stats { font-size: .9rem; font-weight: 700; white-space: nowrap; }
+  .tureng { font-size: .78rem; color: #b91c1c; text-decoration: none; border: 1px solid #fecaca; border-radius: 999px; padding: 1px 8px; margin-left: 4px; }
+  .search { display: flex; gap: 8px; }
+  .search input { flex: 1; }
+  /* Kalıplar */
+  .variants { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+  .variant { background: #f8fafc; border-radius: 10px; padding: 8px 10px; font-size: .92rem; }
+  .variant b { display: block; font-size: .78rem; color: var(--muted); }
+  .usuk { font-size: .9rem; background: #eef6ff; border-left: 3px solid #2563eb; padding: 6px 10px; border-radius: 8px; margin-top: 6px; }
+  @media (max-width: 500px) { .variants { grid-template-columns: 1fr; } }
+  /* Oyunlar */
+  .gtop { display: flex; align-items: center; gap: 10px; }
+  .bar { flex: 1; height: 12px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #58cc02; width: 0; transition: width .3s; }
+  .q { font-size: 1.2rem; font-weight: 700; margin: 14px 0 4px; }
+  .opts { display: grid; gap: 8px; margin-top: 10px; }
+  .opt, .chip { background: #fff; border: 2px solid #e5e7eb; border-bottom-width: 4px; border-radius: 14px; text-align: left; padding: 12px 14px; }
+  .opt.sel, .chip.sel { border-color: #84d8ff; background: #ddf4ff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; min-height: 52px; padding: 8px 0; }
+  .answer-line { border-bottom: 2px solid #e5e7eb; }
+  .chip { padding: 8px 12px; }
+  .feedback { margin-top: 12px; padding: 12px 14px; border-radius: 14px; font-weight: 600; }
+  .feedback.good { background: #d7ffb8; color: #3c7a00; }
+  .feedback.bad { background: #ffdfe0; color: #b0262b; }
+  .big { width: 100%; margin-top: 12px; background: #58cc02; color: #fff; font-weight: 800; padding: 14px; border-bottom: 4px solid #46a302; }
+  .big:disabled { background: #e5e7eb; color: #9ca3af; border-bottom-color: #d1d5db; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>🇬🇧 English Buddies <span class="lvl" id="levelBadge"></span></h1>
-    <button class="ghost" id="openSettings">⚙️ Ayarlar</button>
+    <span class="stats" id="stats"></span>
   </header>
-
-  <!-- Ayarlar: API anahtarı sadece bu tarayıcıda saklanır -->
-  <div class="card hidden" id="settings">
-    <p><b>Google Gemini API anahtarı</b> (ücretsiz): <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> adresinden alıp buraya yapıştır.</p>
-    <input type="password" id="apiKey" placeholder="API anahtarını yapıştır">
-    <p class="status">Anahtar dosyaya yazılmaz, sadece bu tarayıcıda (localStorage) saklanır.</p>
-    <button class="ok" id="saveKey">Kaydet</button>
-  </div>
 
   <div class="tabs">
     <button id="tabChat" class="on">💬 Sohbet</button>
     <button id="tabDaily">📅 Günlük ders <span id="dueCount"></span></button>
+    <button id="tabGames">🎮 Oyunlar</button>
   </div>
+
+  <!-- OYUNLAR (oyunlar.js) -->
+  <section id="gamesView" class="hidden">
+    <div class="card" id="gameHome">
+      <h2 style="font-size:1rem;margin:0 0 6px">🎯 Bugünkü hedef: <span id="goalText"></span></h2>
+      <div class="bar"><i id="goalBar"></i></div>
+      <p class="status">Öğrendiğin kelimeler, phrasal verb'ler ve kalıplarla 10 soruluk ders. Her doğru +10 XP, 3 can.</p>
+      <div class="modes">
+        <button class="big" data-mode="mix">▶️ Karışık ders</button>
+        <button class="big" data-mode="build" style="background:#1cb0f6;border-bottom-color:#1899d6">🧩 Cümle kur</button>
+        <button class="big" data-mode="listen" style="background:#ce82ff;border-bottom-color:#a568cc">👂 Dinle ve yaz</button>
+        <button class="big" data-mode="usuk" style="background:#ff9600;border-bottom-color:#cc7800">🇺🇸🇬🇧 US mi UK mi?</button>
+      </div>
+    </div>
+    <div class="card hidden" id="gamePlay">
+      <div class="gtop"><button class="ghost" id="gameQuit">✖</button><div class="bar"><i id="gameBar"></i></div><b id="hearts"></b></div>
+      <div class="status" id="qType"></div>
+      <div class="q" id="qText"></div>
+      <div id="qBody"></div>
+      <div class="feedback hidden" id="feedback"></div>
+      <button class="big" id="gameCheck" disabled>KONTROL ET</button>
+    </div>
+  </section>
 
   <!-- GÜNLÜK DERS -->
   <section id="dailyView" class="hidden">
@@ -112,6 +162,23 @@
         <div id="pvBox"></div>
       </div>
     </div>
+    <div class="card daily">
+      <h2>🗣️ Günün cümle kalıpları <small class="status">🇺🇸 Amerikan · 🇬🇧 İngiliz</small></h2>
+      <div id="patternBox"><p class="status">⏳ Kalıplar hazırlanıyor…</p></div>
+    </div>
+    <div class="card daily">
+      <h2>🧠 Leo ve Mia seni ne kadar tanıyor?</h2>
+      <p class="status">Konuştukça ilgi alanlarını, hedeflerini ve sık yaptığın hataları öğrenip sohbeti ve dersleri sana göre ayarlarlar.</p>
+      <div id="profileBox"></div>
+      <div class="row" style="display:flex;gap:8px;margin-top:8px">
+        <button class="reveal" id="profileNow">🔄 Şimdi güncelle</button>
+        <button class="no" id="profileForget">Unut</button>
+      </div>
+    </div>
+    <div class="card daily">
+      <h2>🔎 Tureng sözlükte ara</h2>
+      <form class="search" id="turengForm"><input type="text" id="turengQ" placeholder="kelime veya kalıp (TR ya da EN)"><button class="ok">Ara</button></form>
+    </div>
     <div class="card hidden" id="dailyErr">
       <p class="status" id="dailyErrText"></p>
       <button class="ok" id="dailyRetry">Tekrar dene</button>
@@ -128,6 +195,7 @@
       <button class="char leo" data-c="leo"><span class="face">🧑</span><b>Leo</b><small>Kolay · A1–B1</small></button>
       <button class="char mia" data-c="mia"><span class="face">👩</span><b>Mia</b><small>İleri · B1–C2</small></button>
     </div>
+    <div class="stage"><canvas id="avatar"></canvas></div>
     <div class="card">
       <div id="chat"></div>
       <div class="composer">
@@ -162,15 +230,35 @@ Keep each reply to 2–4 sentences and end with an open question that invites a 
 };
 
 const RULES = `
-Rules for every reply:
-- Write only what you say out loud, as plain text (no markdown, no emojis, no lists).
-- If the user's last message had a grammar or word mistake, add ONE line at the very end:
-  FIX: <the corrected sentence> — <very short explanation in Turkish>
-- If you used a useful new word the user may not know, add at most ONE line at the very end:
-  WORD: <word or phrase> | <CEFR level: B1, B2, C1 or C2> | <Turkish meaning> | <short English example sentence>
-- If the user's last message has at least 5 English words, add ONE line at the very end estimating its CEFR level
-  (grammar range, vocabulary, accuracy): LEVEL: <A1, A2, B1, B2, C1 or C2>
-- Never write FIX, WORD or LEVEL lines if they are not needed.`;
+You answer in JSON with these fields:
+- "reply": what you say out loud, plain text (no markdown, no emojis, no lists).
+- "fix": check the user's LAST message carefully for grammar, spelling or word-choice mistakes
+  (e.g. "humans does" -> "humans do", missing apostrophes like "dont"). If there is a mistake, write
+  "<the corrected sentence> — <very short explanation in Turkish>". If there is no mistake, use "".
+- "new_word": if your reply uses ONE useful word or short phrase the user may not know, write just that word (max 4 words). Otherwise "".
+- "new_word_level": its real CEFR level (B1, B2, C1 or C2), or "".
+- "new_word_tr": its short Turkish meaning, or "".
+- "new_word_example": one short English example sentence, or "".
+- "level": the CEFR level (A1, A2, B1, B2, C1 or C2) of the user's LAST message, judged by grammar range, vocabulary and accuracy.
+  Use "" if that message has fewer than 5 English words.
+- "us_uk": if your reply or the user's last message contains an expression, word or spelling that differs between
+  American and British English, write one short line like "🇺🇸 apartment / 🇬🇧 flat — Türkçe kısa açıklama". Otherwise "".
+- If the user asks in Turkish what something means (e.g. "... ne demek?", "anlamı ne?"), give the Turkish meaning
+  briefly inside "reply", then continue in English.
+- Whenever you write Turkish (in any field), use correct Turkish letters (ç, ğ, ı, İ, ö, ş, ü).`;
+
+// Cevabın beklenen yapısı (yapay zeka bu kalıba uymak zorunda)
+const REPLY_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    reply: { type: "STRING" },
+    fix: { type: "STRING" },
+    new_word: { type: "STRING" }, new_word_level: { type: "STRING" },
+    new_word_tr: { type: "STRING" }, new_word_example: { type: "STRING" },
+    level: { type: "STRING" }, us_uk: { type: "STRING" }
+  },
+  required: ["reply", "fix", "new_word", "new_word_level", "new_word_tr", "new_word_example", "level"]
+};
 
 // ---------- Phrasal verb listesi (her gün sıradaki) ----------
 const PHRASAL = [
@@ -294,6 +382,7 @@ function selectChar(c) {
   current = c; store.set("char", c);
   document.querySelectorAll(".char").forEach(b => b.classList.toggle("active", b.dataset.c === c));
   document.body.className = c + "-mode";
+  window.Avatar?.setChar(c);
   renderChat();
 }
 
@@ -314,7 +403,11 @@ function bubble(m) {
     s.className = "speak"; s.textContent = "🔊"; s.onclick = () => speak(m.text, current);
     div.appendChild(s);
     if (m.fix) { const f = document.createElement("div"); f.className = "fix"; f.textContent = "✏️ " + m.fix; div.appendChild(f); }
-    if (m.word) { const w = document.createElement("div"); w.className = "newword"; w.textContent = "📒 Yeni kelime: " + m.word; div.appendChild(w); }
+    if (m.word) {
+      const w = document.createElement("div"); w.className = "newword"; w.textContent = "📒 Yeni kelime: " + m.word;
+      w.appendChild(turengLink(m.word.split(/ \(| =/)[0])); div.appendChild(w);
+    }
+    if (m.usuk) { const u = document.createElement("div"); u.className = "usuk"; u.textContent = m.usuk; div.appendChild(u); }
   }
   return div;
 }
@@ -329,15 +422,37 @@ function pickVoice(gender) {
   return en.find(v => re.test(v.name) && !(gender === "male" && /female/i.test(v.name)))
       || en.find(v => !other.test(v.name)) || en[0];
 }
+let lastUtter = null, busy = false;
 function speak(text, c) {
-  if (!("speechSynthesis" in window)) return;
+  if (!("speechSynthesis" in window)) { window.Avatar?.setState("idle"); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const ch = CHARS[c] || CHARS.leo;
   u.voice = pickVoice(ch.gender); u.lang = "en-US"; u.rate = ch.rate; u.pitch = ch.pitch;
+  // 3D karakterin ağzını sese göre oynat
+  lastUtter = u;
+  u.onstart = () => window.Avatar?.setState("speaking");
+  u.onboundary = () => window.Avatar?.pulse();
+  u.onend = u.onerror = () => { if (lastUtter === u) window.Avatar?.setState("idle"); };
   speechSynthesis.speak(u);
 }
 speechSynthesis.onvoiceschanged = () => {};
+// Aksanla oku: "en-US" (Amerikan) veya "en-GB" (İngiliz)
+function speakAccent(text, lang) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const vs = speechSynthesis.getVoices();
+  u.voice = vs.find(v => v.lang.replace("_", "-") === lang) || vs.find(v => v.lang.startsWith("en")) || null;
+  u.lang = lang; u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+function turengLink(q) {
+  const a = document.createElement("a");
+  a.className = "tureng"; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Tureng";
+  a.href = "https://tureng.com/tr/turkce-ingilizce/" + encodeURIComponent(String(q).trim().toLowerCase());
+  return a;
+}
 
 // ---------- Mikrofon ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -349,7 +464,7 @@ if (SR) {
     $("text").value = t;
     if (e.results[e.results.length - 1].isFinal) send();
   };
-  rec.onend = () => $("mic").classList.remove("listening");
+  rec.onend = () => { $("mic").classList.remove("listening"); if (!busy) window.Avatar?.setState("idle"); };
   rec.onerror = e => setStatus("Mikrofon hatası: " + e.error + (e.error === "not-allowed" ? " (mikrofon iznini aç)" : ""));
 } else {
   $("mic").onclick = () => setStatus("Bu tarayıcı sesli yazmayı desteklemiyor. Chrome kullan.");
@@ -358,24 +473,28 @@ $("mic").addEventListener("click", () => {
   if (!rec) return;
   speechSynthesis.cancel();
   $("mic").classList.add("listening"); setStatus("Dinliyorum… İngilizce konuş.");
+  window.Avatar?.setState("listening");
   try { rec.start(); } catch {}
 });
 
 // ---------- Yapay zeka (Google Gemini) ----------
-const API = "https://generativelanguage.googleapis.com/v1beta";
+// Yapay zekaya aracı sunucumuz (Cloudflare) üzerinden bağlanıyoruz; anahtar orada saklı
+const API = "https://english-buddies-api.cagtaryan.workers.dev/v1beta";
 // Ücretsiz katmanda çalışması en olası modeller, öncelik sırasıyla
-const PREFERRED = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.0-flash", "gemini-2.0-flash-lite"];
-async function getModels(key) {
-  const cached = store.get("models", null);
+// (2.5 modelleri yeni kullanıcılara kapatıldı; en hızlı ve çalışan model en başta)
+const PREFERRED = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview"];
+async function getModels() {
+  const cached = store.get("models2", null);
   if (cached && cached.length) return cached;
-  const r = await fetch(API + "/models?pageSize=200", { headers: { "x-goog-api-key": key } });
-  if (!r.ok) throw new Error("Anahtar geçersiz olabilir (" + r.status + ")");
+  const r = await fetch(API + "/models?pageSize=200");
+  if (!r.ok) throw new Error("Sunucuya ulaşılamadı (" + r.status + ")");
   const names = ((await r.json()).models || [])
     .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
     .map(m => m.name.replace("models/", ""));
-  const others = names.filter(n => /flash/.test(n) && !/(tts|image|audio|live|exp|preview|thinking)/.test(n) && !PREFERRED.includes(n));
-  const list = [...PREFERRED.filter(n => names.includes(n)), ...others];
-  store.set("models", list);
+  const others = names.filter(n => /flash/.test(n) && !/(tts|image|audio|live|exp|preview|thinking|2\.0|2\.5)/.test(n) && !PREFERRED.includes(n));
+  // listede olmasa bile en çok önerilen modeli dene
+  const list = [...PREFERRED.filter((n, i) => i === 0 || names.includes(n)), ...others];
+  store.set("models2", list);
   return list;
 }
 
@@ -383,6 +502,12 @@ function systemPrompt() {
   const ch = CHARS[current];
   const v = userLevel();
   let extra = v == null ? "" : `\nThe user's estimated CEFR level is ${levelName(v)}.`;
+  const pt = store.get("patterns", null);
+  if (pt && pt.day === today() && pt.items.length) {
+    extra += `\nToday's sentence patterns: ${pt.items.map(p => `"${p.pattern}"`).join(", ")}.
+Use one of them naturally in your replies when it fits, and invite the user to try it. If the user uses one correctly, praise it.`;
+  }
+  extra += profileText();
   if (current === "leo") {
     extra += `\nStay within A1–B1. If the user seems B1 or higher, use the upper end (B1); if weaker, keep it very simple (A1–A2).`;
   } else {
@@ -405,24 +530,27 @@ Use them yourself naturally and encourage the user to use them; praise them when
 async function askAI() {
   const contents = histories[current].slice(-20).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
   if (contents[0]?.role === "model") contents.unshift({ role: "user", parts: [{ text: "Hi!" }] });
-  return callGemini({ systemInstruction: { parts: [{ text: systemPrompt() }] }, contents });
+  return callGemini({ systemInstruction: { parts: [{ text: systemPrompt() }] }, contents,
+    generationConfig: { responseMimeType: "application/json", responseSchema: REPLY_SCHEMA } });
 }
 
 // Gemini'ye istek gönder; sınıra takılan/bulunamayan modelde sıradakine geç
 async function callGemini(payload) {
-  const key = store.get("apiKey", "");
-  if (!key) { openSettings(); throw new Error("Önce Ayarlar'dan API anahtarını gir."); }
   const body = JSON.stringify(payload);
 
   // Son çalışan modelden başla; sınıra takılan/bulunamayan modelde sıradakine geç
-  let models = await getModels(key);
+  let models = await getModels();
   const last = store.get("model", null);
   if (last && models.includes(last)) models = [last, ...models.filter(m => m !== last)];
   let lastErr = "";
   for (const model of models) {
-    const r = await fetch(`${API}/models/${model}:generateContent`, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body
-    });
+    let r;
+    try {
+      r = await fetch(`${API}/models/${model}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body,
+        signal: AbortSignal.timeout(30000) // 30 sn içinde cevap yoksa sıradaki model
+      });
+    } catch (e) { lastErr = `${model}: zaman aşımı`; console.warn(lastErr); continue; }
     if (r.ok) {
       store.set("model", model);
       const data = await r.json();
@@ -433,11 +561,29 @@ async function callGemini(payload) {
     console.warn(lastErr);
     if (![429, 404, 403, 503].includes(r.status)) break;
   }
-  store.set("models", null);
+  store.set("models2", null);
   throw new Error("Hiçbir model cevap vermedi. Biraz bekleyip tekrar dene. (" + lastErr + ")");
 }
 
 function parseReply(raw) {
+  // Normal yol: JSON cevap
+  try {
+    const j = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim());
+    if (typeof j.reply === "string") {
+      if (j.level) addLevel(String(j.level).trim().slice(0, 2));
+      let word = null;
+      const w = String(j.new_word || "").trim(), tr = String(j.new_word_tr || "").trim();
+      // sadece gerçek kelimeye benzeyenleri kabul et (bozuk çıktıları ele)
+      if (/^[A-Za-z][A-Za-z' -]{0,39}$/.test(w) && w.split(" ").length <= 4 && tr && tr.length < 80) {
+        const lvl = /^[ABC][12]/i.test(j.new_word_level || "") ? j.new_word_level.toUpperCase().slice(0, 2) : "";
+        word = `${w}${lvl ? " (" + lvl + ")" : ""} = ${tr}`;
+        addToDeck(w, tr, String(j.new_word_example || "").slice(0, 200), "word", lvl); updateDue();
+      }
+      const usuk = String(j.us_uk || "").trim().slice(0, 200);
+      return { text: j.reply.trim(), fix: j.fix ? String(j.fix).trim() : null, word, usuk: usuk || null };
+    }
+  } catch {}
+  // Yedek yol: düz metin cevap (eski FIX:/WORD:/LEVEL: satırları)
   let fix = null, word = null;
   const lines = raw.split("\n").filter(l => {
     const t = l.trim();
@@ -460,16 +606,19 @@ async function send() {
   if (!t) return;
   $("text").value = "";
   histories[current].push({ role: "user", text: t });
-  renderChat(); setStatus(CHARS[current].name + " yazıyor…");
+  renderChat(); setStatus(CHARS[current].name + " düşünüyor…");
+  busy = true; window.Avatar?.setState("thinking");
   try {
     const reply = parseReply(await askAI());
     histories[current].push({ role: "model", ...reply });
     store.set("histories", histories);
     renderChat(); setStatus(""); speak(reply.text, current);
+    maybeUpdateProfile();
   } catch (e) {
     histories[current].pop(); renderChat();
     $("text").value = t; setStatus("⚠️ " + e.message);
-  }
+    window.Avatar?.setState("idle");
+  } finally { busy = false; }
 }
 
 // ---------- Günlük ders üretimi (günde 1 istek) ----------
@@ -500,7 +649,8 @@ Rules:
 - Do NOT use any of these already-taught items: ${known.join(", ") || "(none)"}.
 - The topic must be different from these past topics: ${topics.join(" | ") || "(none)"}. Vary the field (society, science, ethics, psychology, culture, technology, environment, work, relationships, philosophy, everyday dilemmas...).
 - The questions must make the learner think and give opinions (why / what if / would you...). Difficulty of the questions should match ${target}.
-- Turkish meanings must be accurate and short.`;
+- Turkish meanings must be accurate and short.
+- Sometimes (not always) connect the topic to the learner's interests or goals below.${profileForPrompt()}`;
   const raw = await callGemini({
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: { responseMimeType: "application/json", temperature: 1.0 }
@@ -534,7 +684,155 @@ function lessonItem(x) {
   div.querySelectorAll("div")[0].textContent = "🇹🇷 " + x.tr;
   div.querySelector(".ex").textContent = x.ex;
   div.querySelector(".speak").onclick = () => speak(x.w + ". " + x.ex, "mia");
+  div.querySelector(".speak").after(turengLink(x.w));
   return div;
+}
+
+// ---------- Öğrenci profili: sohbetlerden öğrenir, her şeyi buna göre ayarlar ----------
+const PROFILE_KEYS = [["about", "👤 Hakkında"], ["interests", "❤️ İlgi alanları"], ["goals", "🎯 Hedefler"],
+  ["mistakes", "✏️ Sık yaptığı hatalar"], ["strengths", "💪 İyi olduğu şeyler"], ["style", "💬 Konuşma tarzı"]];
+const PROFILE_SCHEMA = { type: "OBJECT", properties: Object.fromEntries(
+  [["name", { type: "STRING" }], ...PROFILE_KEYS.map(([k]) => [k, { type: "ARRAY", items: { type: "STRING" } }])]),
+  required: ["name", ...PROFILE_KEYS.map(([k]) => k)] };
+function profileText() {
+  const p = store.get("profile", null);
+  if (!p) return "";
+  const part = (k, label) => p[k]?.length ? `\n- ${label}: ${p[k].join("; ")}` : "";
+  return `\nWhat you remember about this learner from earlier conversations (with you and with ${current === "mia" ? "Leo" : "Mia"}):` +
+    (p.name ? `\n- Name: ${p.name}` : "") + part("about", "About them") + part("interests", "Interests") + part("goals", "Goals") +
+    part("mistakes", "Frequent mistakes") + part("strengths", "Strengths") + part("style", "How they like to talk") +
+    `\nUse this like a good teacher and friend: call them by name sometimes, refer to things they told you, ask about their interests and goals,
+and steer the conversation so they practise their frequent mistakes (without lecturing). Match the way they like to talk. Never recite this list.`;
+}
+let profileBusy = false;
+function maybeUpdateProfile() {
+  const n = store.get("profileCount", 0) + 1; store.set("profileCount", n);
+  if (n % 6 === 0 || (n === 2 && !store.get("profile", null))) updateProfile().catch(e => console.warn("profil:", e.message));
+}
+async function updateProfile() {
+  if (profileBusy) return; profileBusy = true;
+  try {
+    const msgs = [...histories.leo, ...histories.mia].filter(m => m.role === "user").map(m => m.text).slice(-40);
+    const fixes = [...histories.leo, ...histories.mia].filter(m => m.fix).map(m => m.fix).slice(-25);
+    if (!msgs.length) return;
+    const prompt = `You maintain a learner profile for a Turkish person learning English with two AI tutors.
+Current profile (JSON, may be empty): ${JSON.stringify(store.get("profile", {}))}
+The learner's recent messages:\n${msgs.map(t => "- " + t).join("\n")}
+Corrections the tutors made recently:\n${fixes.map(t => "- " + t).join("\n") || "(none)"}
+Return the UPDATED profile as JSON. Keep still-true facts, add new ones, drop outdated ones. Write every list item in short, simple Turkish (max ~12 words).
+- name: their first name if they said it, else "".
+- about: personal facts they shared (job, city, family, daily life). Max 8.
+- interests: topics they enjoy or talk about a lot. Max 8.
+- goals: why they learn English / what they want. Max 5.
+- mistakes: recurring grammar/vocabulary error PATTERNS (e.g. "3. tekil şahısta -s unutuyor: he go"), most frequent first. Max 6.
+- strengths: what they already do well. Max 5.
+- style: how they like to chat (short/long answers, humour, topics they avoid, Turkish use...). Max 4.
+Only include what is supported by the messages; do not invent.`;
+    const raw = await callGemini({ contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json", responseSchema: PROFILE_SCHEMA, temperature: 0.3 } });
+    const p = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim());
+    const clean = { name: String(p.name || "").slice(0, 40), updated: today() };
+    PROFILE_KEYS.forEach(([k]) => clean[k] = (Array.isArray(p[k]) ? p[k] : []).map(x => String(x).slice(0, 120)).slice(0, 8));
+    store.set("profile", clean);
+    renderProfile();
+  } finally { profileBusy = false; }
+}
+function renderProfile() {
+  const p = store.get("profile", null), box = $("profileBox");
+  box.innerHTML = "";
+  if (!p) { box.innerHTML = '<p class="status">Henüz bir şey öğrenmediler. Biraz sohbet edince burası dolacak.</p>'; return; }
+  if (p.name) { const b = document.createElement("p"); b.textContent = "👋 " + p.name; box.appendChild(b); }
+  PROFILE_KEYS.forEach(([k, label]) => {
+    if (!p[k]?.length) return;
+    const d = document.createElement("div"); d.className = "lesson-item";
+    d.innerHTML = "<b></b><ul style='margin:4px 0;padding-left:20px'></ul>";
+    d.querySelector("b").textContent = label;
+    p[k].forEach(x => { const li = document.createElement("li"); li.textContent = x; d.querySelector("ul").appendChild(li); });
+    box.appendChild(d);
+  });
+}
+function profileForPrompt() { // günlük ders/kalıp üretimine kısa özet
+  const p = store.get("profile", null);
+  if (!p) return "";
+  return `\nAbout the learner (personalise to this): interests: ${(p.interests || []).join("; ") || "?"}. Goals: ${(p.goals || []).join("; ") || "?"}. Frequent mistakes: ${(p.mistakes || []).join("; ") || "?"}.`;
+}
+
+// ---------- Günün cümle kalıpları (Amerikan / İngiliz) ----------
+let patternsLoading = null, patternsFailed = false;
+function patternLevel() { // senin seviyen + 1, A2–C2 arası
+  const v = userLevel() ?? 3;
+  return LEVELS[Math.min(6, Math.max(2, Math.round(v) + 1)) - 1];
+}
+function ensurePatterns() {
+  const p = store.get("patterns", null);
+  if (p && p.day === today()) return Promise.resolve(p);
+  if (!patternsLoading) patternsLoading = generatePatterns()
+    .catch(e => { $("patternBox").innerHTML = ""; const s = document.createElement("p"); s.className = "status";
+      s.textContent = "⚠️ Kalıplar hazırlanamadı. " + e.message; $("patternBox").appendChild(s);
+      const b = document.createElement("button"); b.className = "ok"; b.textContent = "Tekrar dene";
+      b.onclick = () => { $("patternBox").innerHTML = '<p class="status">⏳ Kalıplar hazırlanıyor…</p>'; ensurePatterns(); };
+      $("patternBox").appendChild(b); patternsFailed = true; })
+    .finally(() => { patternsLoading = null; renderPatterns(); });
+  return patternsLoading;
+}
+async function generatePatterns() {
+  const known = store.get("deck", []).filter(d => d.type === "pattern").map(d => d.w).slice(-300);
+  const lvl = patternLevel();
+  const prompt = `Teach a Turkish learner of English 3 very useful spoken sentence patterns (chunks/frames people really use), level ${lvl}.
+Return ONLY JSON: {"items":[{"pattern":"I'm thinking of + -ing","lvl":"B1","tr":"…yapmayı düşünüyorum","use":"ne zaman kullanılır (Türkçe, 1 kısa cümle)",
+"us":"natural American English example sentence using it","uk":"natural British English example sentence for the same idea","diff":"Türkçe kısa not: Amerikan ve İngiliz kullanımı arasındaki fark"}, … exactly 3]}
+Rules:
+- Real, high-frequency patterns at CEFR ${lvl} (use the true level). Mix: one for opinions, one for daily life, one for discussions or polite requests.
+- The US and UK examples must sound native for each variety. When a real difference exists (vocabulary like "I guess"/"I reckon", "gotten"/"got",
+  "on the weekend"/"at the weekend", "Do you have"/"Have you got", spelling, prepositions), show it and explain it in "diff".
+  The "us" and "uk" sentences must NEVER be identical. Even if the pattern itself is the same in both, build each example
+  with typical words of that variety (US: apartment, vacation, gotten, awesome, cell phone, on the weekend, color...;
+  UK: flat, holiday, got, brilliant, mobile, at the weekend, colour, fancy, reckon, shall...), and in "diff" say whether the
+  pattern itself differs and which words in the examples are American vs British.
+- Do NOT repeat these already-taught patterns: ${known.join(" | ") || "(none)"}.
+- Turkish must be accurate and short.
+- If the learner has frequent mistakes below, make at least one pattern help with them; use their interests in the examples.${profileForPrompt()}`;
+  const F = ["pattern", "lvl", "tr", "use", "us", "uk", "diff"];
+  const schema = { type: "OBJECT", properties: { items: { type: "ARRAY", items: { type: "OBJECT",
+    properties: Object.fromEntries(F.map(k => [k, { type: "STRING" }])), required: F } } }, required: ["items"] };
+  const raw = await callGemini({ contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.9 } });
+  const data = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim());
+  const list = Array.isArray(data) ? data : (data.items || data.patterns || []);
+  const items = list.filter(p => p && p.pattern && p.tr && p.us && p.uk).slice(0, 3);
+  if (!items.length) throw new Error("Kalıplar eksik geldi.");
+  const res = { day: today(), items };
+  store.set("patterns", res);
+  items.forEach(p => addToDeck(p.pattern, p.tr, p.us, "pattern", (p.lvl || "").toUpperCase().slice(0, 2)));
+  // oyunlardaki "US mi UK mi?" için örnekleri sakla
+  const bank = store.get("usukBank", []);
+  items.forEach(p => { if (p.us.trim() !== p.uk.trim()) bank.push({ us: p.us, uk: p.uk, diff: p.diff || "" }); });
+  store.set("usukBank", bank.slice(-200));
+  updateDue();
+  return res;
+}
+function renderPatterns() {
+  const p = store.get("patterns", null), box = $("patternBox");
+  if (!p || p.day !== today()) {
+    if (!patternsLoading && !patternsFailed) { ensurePatterns(); }
+    if (patternsLoading) box.innerHTML = '<p class="status">⏳ Kalıplar hazırlanıyor…</p>'; return; }
+  box.innerHTML = "";
+  p.items.forEach(x => {
+    const div = document.createElement("div"); div.className = "lesson-item";
+    div.innerHTML = `<b></b> ${lvlBadge((x.lvl || "").toUpperCase().slice(0, 2))}<div class="tr"></div><div class="ex use"></div>
+      <div class="variants"><div class="variant"><b>🇺🇸 Amerikan <button class="speak">🔊</button></b><span></span></div>
+      <div class="variant"><b>🇬🇧 İngiliz <button class="speak">🔊</button></b><span></span></div></div><div class="usuk"></div>`;
+    div.querySelector("b").textContent = x.pattern;
+    div.querySelector(".tr").textContent = "🇹🇷 " + x.tr;
+    div.querySelector(".use").textContent = x.use || "";
+    const [us, uk] = div.querySelectorAll(".variant");
+    us.querySelector("span").textContent = x.us; uk.querySelector("span").textContent = x.uk;
+    us.querySelector(".speak").onclick = () => speakAccent(x.us, "en-US");
+    uk.querySelector(".speak").onclick = () => speakAccent(x.uk, "en-GB");
+    div.querySelector(".usuk").textContent = "💡 " + (x.diff || "");
+    div.querySelector("b").after(turengLink(x.pattern.replace(/\+.*$/, "").replace(/[…\.]+/g, " ")));
+    box.appendChild(div);
+  });
 }
 
 // ---------- Günlük ders ekranı ----------
@@ -553,10 +851,11 @@ function renderDaily() {
   } else if (dailyLoading) {
     $("dailyErrText").textContent = "⏳ Günün dersi hazırlanıyor…"; $("dailyRetry").classList.add("hidden");
   } else {
-    $("dailyErrText").textContent = store.get("apiKey", "") ? "⚠️ Günün dersi hazırlanamadı. " + dailyError : "Günün dersi için önce Ayarlar'dan API anahtarını gir.";
+    $("dailyErrText").textContent = "⚠️ Günün dersi hazırlanamadı. " + dailyError;
     $("dailyRetry").classList.remove("hidden");
   }
 
+  renderPatterns(); renderProfile();
   const list = $("reviewList"); list.innerHTML = "";
   const due = dueWords();
   if (!due.length) { list.innerHTML = '<p class="status">Bugün tekrar edilecek kelime yok 🎉 Mia ile konuştukça yeni kelimeler eklenecek.</p>'; }
@@ -565,7 +864,8 @@ function renderDaily() {
     div.innerHTML = `<b></b> <small class="status"></small><div class="ans hidden"></div><div class="row">
       <button class="reveal">Anlamını göster</button><button class="ok">✅ Bildim</button><button class="no">❌ Unuttum</button></div>`;
     div.querySelector("b").textContent = d.w;
-    div.querySelector("small").innerHTML = (d.type === "phrasal" ? "phrasal verb " : "kelime ") + lvlBadge(d.lvl);
+    div.querySelector("small").innerHTML = ({ phrasal: "phrasal verb ", pattern: "kalıp " }[d.type] || "kelime ") + lvlBadge(d.lvl);
+    div.querySelector("small").after(turengLink(d.w));
     const ans = div.querySelector(".ans"); ans.textContent = `🇹🇷 ${d.tr}${d.ex ? " — " + d.ex : ""}`;
     div.querySelector(".reveal").onclick = () => { ans.classList.remove("hidden"); speak(d.w, "mia"); };
     div.querySelector(".ok").onclick = () => grade(d.w, true);
@@ -585,15 +885,28 @@ function updateDue() { const n = dueWords().length; $("dueCount").textContent = 
 
 // ---------- Düğmeler ----------
 function setStatus(s) { $("status").textContent = s; }
-function openSettings() { $("settings").classList.remove("hidden"); $("apiKey").value = store.get("apiKey", ""); }
-$("openSettings").onclick = () => $("settings").classList.toggle("hidden") || openSettings();
-$("saveKey").onclick = () => { store.set("apiKey", $("apiKey").value.trim()); store.set("model", null); store.set("models", null); $("settings").classList.add("hidden"); setStatus("Anahtar kaydedildi ✅"); ensureDaily(); };
 document.querySelectorAll(".char").forEach(b => b.onclick = () => selectChar(b.dataset.c));
 $("send").onclick = send;
 $("text").onkeydown = e => { if (e.key === "Enter") send(); };
 $("clearChat").onclick = () => { if (confirm("Bu karakterle olan sohbet silinsin mi?")) { histories[current] = []; store.set("histories", histories); renderChat(); } };
-$("tabChat").onclick = () => { $("chatView").classList.remove("hidden"); $("dailyView").classList.add("hidden"); $("tabChat").classList.add("on"); $("tabDaily").classList.remove("on"); };
-$("tabDaily").onclick = () => { $("dailyView").classList.remove("hidden"); $("chatView").classList.add("hidden"); $("tabDaily").classList.add("on"); $("tabChat").classList.remove("on"); renderDaily(); };
+function showTab(name) {
+  for (const t of ["Chat", "Daily", "Games"]) {
+    $(t.toLowerCase() + "View").classList.toggle("hidden", t !== name);
+    $("tab" + t).classList.toggle("on", t === name);
+  }
+  if (name === "Daily") renderDaily();
+  if (name === "Games") window.Games?.home();
+}
+$("tabChat").onclick = () => showTab("Chat");
+$("tabDaily").onclick = () => showTab("Daily");
+$("tabGames").onclick = () => showTab("Games");
+$("profileNow").onclick = async () => {
+  $("profileNow").textContent = "⏳ Güncelleniyor…";
+  try { await updateProfile(); } catch (e) { alert("Güncellenemedi: " + e.message); }
+  $("profileNow").textContent = "🔄 Şimdi güncelle"; renderProfile();
+};
+$("profileForget").onclick = () => { if (confirm("Leo ve Mia senin hakkında öğrendiklerini unutsun mu?")) { localStorage.removeItem("profile"); renderProfile(); } };
+$("turengForm").onsubmit = e => { e.preventDefault(); const q = $("turengQ").value.trim(); if (q) window.open(turengLink(q).href, "_blank", "noopener"); };
 
 $("dailyRetry").onclick = () => { ensureDaily(); renderDaily(); };
 $("topicTalk").onclick = () => {
@@ -604,7 +917,17 @@ $("topicTalk").onclick = () => {
 
 selectChar(current);
 updateDue(); updateLevelUI();
-if (!store.get("apiKey", "")) openSettings(); else ensureDaily();
+localStorage.removeItem("apiKey"); // eski sürümden kalan anahtarı tarayıcıdan sil
+ensureDaily().then(() => ensurePatterns());
 </script>
+<script src="oyunlar.js?v=2"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
+  "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"
+} }
+</script>
+<script type="module" src="avatar.js?v=5"></script>
 </body>
 </html>
